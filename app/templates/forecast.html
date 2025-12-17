@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sales Forecast Dashboard</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+</head>
+<body class="bg-gradient-to-r from-indigo-100 via-purple-100 to-pink-100 min-h-screen flex flex-col items-center py-10">
+
+  <!-- ================= HEADER ================= -->
+  <header class="w-full max-w-6xl mb-8">
+    <div class="bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 text-white p-6 rounded-2xl shadow-lg text-center">
+      <h1 class="text-3xl font-extrabold tracking-wide">📊 Sales Forecast Dashboard</h1>
+      <p class="mt-1 text-indigo-200">Select item, date range, and forecast type to get insights</p>
+    </div>
+  </header>
+
+  <!-- ================= FORM CARD ================= -->
+  <div class="w-full max-w-6xl bg-white rounded-2xl shadow-xl p-8 mb-6">
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+
+      <!-- Search Item -->
+      <div class="flex flex-col">
+        <label class="text-gray-700 font-semibold mb-2">Search Item</label>
+        <input type="text" id="searchInput" placeholder="Type to search..." class="border p-3 rounded-lg focus:ring-2 focus:ring-indigo-400" />
+        <select id="itemSelect" class="mt-2 border p-3 rounded-lg">
+          <option value="all">All Items</option>
+        </select>
+      </div>
+
+      <!-- Forecast Type -->
+      <div class="flex flex-col">
+        <label class="text-gray-700 font-semibold mb-2">Forecast Type</label>
+        <div class="flex space-x-3 mt-1">
+          <button type="button" data-type="weekly" class="forecast-type-btn bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition">Weekly</button>
+          <button type="button" data-type="monthly" class="forecast-type-btn bg-gray-200 text-gray-700 px-4 py-2 rounded-lg hover:bg-gray-300 transition">Monthly</button>
+        </div>
+      </div>
+
+      <!-- Date Range -->
+      <div class="flex flex-col">
+        <label class="text-gray-700 font-semibold mb-2">Select Date Range</label>
+        <input id="startDate" type="date" class="border p-3 rounded-lg mb-2 focus:ring-2 focus:ring-indigo-400">
+        <input id="endDate" type="date" class="border p-3 rounded-lg focus:ring-2 focus:ring-indigo-400">
+        <div id="dateMessage" class="mt-2 text-red-500 font-semibold"></div>
+      </div>
+
+    </div>
+
+    <!-- Buttons -->
+    <div class="flex justify-end mt-6 space-x-4">
+      <button id="forecastBtn" class="bg-indigo-600 text-white px-6 py-2 rounded-xl shadow hover:bg-indigo-700 transition">Forecast</button>
+      <button id="visualizeBtn" class="bg-teal-600 text-white px-6 py-2 rounded-xl shadow hover:bg-teal-700 transition">View Charts</button>
+    </div>
+  </div>
+
+  <!-- ================= RESULT ================= -->
+  <div id="result" class="w-full max-w-6xl text-gray-700 mb-6 text-center"></div>
+
+  <!-- ================= TABLE ================= -->
+  <div id="tableContainer" class="w-full max-w-6xl hidden overflow-x-auto bg-white rounded-2xl shadow-xl p-6">
+    <h2 class="text-xl font-bold text-indigo-600 mb-4">Forecast Results</h2>
+    <table class="min-w-full border border-gray-300 text-sm rounded-lg">
+      <thead class="bg-indigo-600 text-white rounded-lg">
+        <tr>
+          <th class="py-3 px-4 border">Date</th>
+          <th class="py-3 px-4 border">Item Name</th>
+          <th class="py-3 px-4 border">Predicted Quantity (yhat)</th>
+        </tr>
+      </thead>
+      <tbody id="forecastTableBody" class="text-gray-700"></tbody>
+    </table>
+  </div>
+
+  <!-- ================= JS ================= -->
+  <script>
+    let allItems = [];
+    let selectedType = "weekly";
+
+    // Load items
+    async function loadItems() {
+      const res = await fetch("/items");
+      allItems = await res.json();
+      const select = document.getElementById("itemSelect");
+      allItems.forEach(it => {
+        const opt = document.createElement("option");
+        opt.value = it;
+        opt.textContent = it;
+        select.appendChild(opt);
+      });
+    }
+
+    // Item search
+    document.getElementById("searchInput").addEventListener("input", (e)=>{
+      const val = e.target.value.toLowerCase();
+      const select = document.getElementById("itemSelect");
+      select.innerHTML = "<option value='all'>All Items</option>";
+      allItems.filter(it => it.toLowerCase().includes(val)).forEach(it=>{
+        const opt = document.createElement("option");
+        opt.value = it;
+        opt.textContent = it;
+        select.appendChild(opt);
+      });
+    });
+
+    // Forecast type toggle
+    const typeButtons = document.querySelectorAll(".forecast-type-btn");
+    typeButtons.forEach(btn => {
+      btn.addEventListener("click", ()=>{
+        typeButtons.forEach(b=>b.classList.remove("bg-indigo-600","text-white"));
+        typeButtons.forEach(b=>b.classList.add("bg-gray-200","text-gray-700"));
+        btn.classList.add("bg-indigo-600","text-white");
+        btn.classList.remove("bg-gray-200","text-gray-700");
+        selectedType = btn.dataset.type;
+      });
+    });
+
+    // Validate date range
+    const startInput = document.getElementById("startDate");
+    const endInput = document.getElementById("endDate");
+    const dateMessageDiv = document.getElementById("dateMessage");
+    function validateDates(){
+      const start = new Date(startInput.value);
+      const end = new Date(endInput.value);
+      if(!startInput.value || !endInput.value) return;
+      const diffDays = (end-start)/(1000*60*60*24)+1;
+      let msg = "";
+      if(selectedType=="weekly" && diffDays<7) msg="⚠️ Weekly forecast requires at least 7 days.";
+      if(selectedType=="monthly" && diffDays<30) msg="⚠️ Monthly forecast requires at least 30 days.";
+      dateMessageDiv.textContent = msg;
+      return msg==="";
+    }
+    startInput.addEventListener("change", validateDates);
+    endInput.addEventListener("change", validateDates);
+
+    // Forecast button
+    document.getElementById("forecastBtn").addEventListener("click", async ()=>{
+      if(!validateDates()) return;
+
+      const item = document.getElementById("itemSelect").value;
+      const start = startInput.value;
+      const end = endInput.value;
+      const type = selectedType;
+      const tableContainer = document.getElementById("tableContainer");
+      const tbody = document.getElementById("forecastTableBody");
+
+      document.getElementById("result").textContent = "Fetching forecast...";
+      tbody.innerHTML="";
+      tableContainer.classList.add("hidden");
+
+      const res = await fetch("/predict/",{
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({item_name:item,start_date:start,end_date:end,type})
+      });
+      const data = await res.json();
+      if(!data.data || data.data.length===0){
+        document.getElementById("result").innerHTML="<p class='text-red-500'>No forecast data found.</p>";
+        return;
+      }
+
+      localStorage.setItem("forecastData", JSON.stringify(data));
+      document.getElementById("result").innerHTML="<p class='text-green-600'>✅ Forecast complete. Click 'View Charts' to see charts.</p>";
+      tableContainer.classList.remove("hidden");
+
+      data.data.forEach(row=>{
+        const tr=document.createElement("tr");
+        tr.innerHTML=`<td class="border px-3 py-2">${row.date}</td>
+                      <td class="border px-3 py-2">${row.item_name}</td>
+                      <td class="border px-3 py-2 text-right">${row.yhat.toFixed(2)}</td>`;
+        tbody.appendChild(tr);
+      });
+    });
+
+    // Visualize button
+    document.getElementById("visualizeBtn").addEventListener("click", e=>{
+      e.preventDefault();
+      window.location.href="/visualize";
+    });
+
+    loadItems();
+  </script>
+</body>
+</html>

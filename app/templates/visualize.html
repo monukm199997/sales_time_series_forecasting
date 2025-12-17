@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Forecast Visualization</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-gray-50 min-h-screen flex flex-col items-center py-8">
+
+  <!-- HEADER -->
+  <header class="w-full max-w-5xl mb-6">
+    <div class="bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 text-white p-4 rounded-xl shadow-lg text-center">
+      <h1 class="text-2xl font-bold">📊 Sales Forecast Visualization</h1>
+      <p class="text-indigo-100 mt-1 text-sm">Compact and interactive charts for your forecasts</p>
+    </div>
+  </header>
+
+  <!-- FILTERS -->
+  <div class="w-full max-w-5xl bg-white rounded-xl shadow-md p-4 mb-6 grid grid-cols-1 md:grid-cols-3 gap-4">
+    
+    <!-- Item Filter -->
+    <div class="flex flex-col">
+      <label class="text-gray-600 font-medium mb-1">Select Item</label>
+      <select id="itemSelect" class="border p-2 rounded-lg text-gray-700">
+        <option value="all">All Items</option>
+      </select>
+    </div>
+
+    <!-- Chart Type -->
+    <div class="flex flex-col">
+      <label class="text-gray-600 font-medium mb-1">Chart Type</label>
+      <select id="chartType" class="border p-2 rounded-lg text-gray-700">
+        <option value="line">Line Chart</option>
+        <option value="bar">Bar Chart</option>
+        <option value="pie">Pie Chart</option>
+      </select>
+    </div>
+
+    <!-- Refresh -->
+    <div class="flex items-end">
+      <button id="refreshBtn" class="bg-indigo-600 text-white px-4 py-2 rounded-lg shadow hover:bg-indigo-700 transition w-full">
+        Refresh
+      </button>
+    </div>
+
+  </div>
+
+  <!-- CHART CARD -->
+  <div class="w-full max-w-5xl bg-white rounded-xl shadow-md p-4">
+    <canvas id="forecastChart" height="250"></canvas>
+  </div>
+
+  <script>
+    let chartInstance = null;
+
+    function getForecastData() {
+      const dataStr = localStorage.getItem("forecastData");
+      if (!dataStr) return [];
+      return JSON.parse(dataStr).data || [];
+    }
+
+    function populateItems() {
+      const data = getForecastData();
+      const select = document.getElementById("itemSelect");
+      const uniqueItems = [...new Set(data.map(d=>d.item_name))];
+      uniqueItems.forEach(it=>{
+        if(!Array.from(select.options).some(opt=>opt.value===it)){
+          const opt=document.createElement("option");
+          opt.value=it; opt.textContent=it; select.appendChild(opt);
+        }
+      });
+    }
+
+    function drawChart(){
+      const data=getForecastData();
+      if(!data.length) return;
+      const item=document.getElementById("itemSelect").value;
+      const type=document.getElementById("chartType").value;
+
+      let filtered=data;
+      if(item!=="all") filtered=data.filter(d=>d.item_name===item);
+      filtered.sort((a,b)=>new Date(a.date)-new Date(b.date));
+
+      let labels=[], values=[];
+      if(type==="pie" && item==="all"){
+        const sumObj={};
+        filtered.forEach(d=>{sumObj[d.item_name]=(sumObj[d.item_name]||0)+d.yhat;});
+        labels=Object.keys(sumObj);
+        values=Object.values(sumObj);
+      } else {
+        labels=filtered.map(d=>d.date);
+        values=filtered.map(d=>d.yhat);
+      }
+
+      const softColors=["#6366f1","#60a5fa","#34d399","#fbbf24","#f472b6","#fcd34d","#a78bfa","#f87171","#4ade80","#38bdf8"];
+
+      const ctx=document.getElementById("forecastChart").getContext("2d");
+      if(chartInstance) chartInstance.destroy();
+
+      chartInstance=new Chart(ctx,{
+        type:type==="pie"?"pie":type,
+        data:{
+          labels,
+          datasets:[{
+            label:"Forecast",
+            data:values,
+            backgroundColor:type==="pie"?softColors:softColors[0],
+            borderColor:type==="pie"?"#fff":softColors[0],
+            borderWidth:1,
+            fill:true
+          }]
+        },
+        options:{
+          responsive:true,
+          maintainAspectRatio:false,
+          plugins:{
+            legend:{position:"top", labels:{color:"#374151", font:{size:12}}},
+            tooltip:{mode:"index", intersect:false}
+          },
+          scales:type!=="pie"?{
+            x:{beginAtZero:true, ticks:{color:"#374151"}},
+            y:{beginAtZero:true, ticks:{color:"#374151"}}
+          }:undefined
+        }
+      });
+    }
+
+    document.getElementById("refreshBtn").addEventListener("click", drawChart);
+    document.getElementById("itemSelect").addEventListener("change", drawChart);
+    document.getElementById("chartType").addEventListener("change", drawChart);
+
+    populateItems();
+    drawChart();
+  </script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+fastapi
+uvicorn
+pandas
+numpy
+joblib
+prophet
+psycopg2-binary
+sqlalchemy
+python-dotenv
+tqdm
+schedule
